@@ -48,6 +48,13 @@ export interface AccountDeactivatedEmailParams {
   devRedirectTo?: string | null;
 }
 
+export interface ApprovalCompletedEmailParams {
+  to: string;
+  serviceName: string;
+  from?: string | null;
+  devRedirectTo?: string | null;
+}
+
 @Injectable()
 export class MailService {
   private readonly logger = new Logger(MailService.name);
@@ -193,6 +200,32 @@ export class MailService {
     }
   }
 
+  /** 관리자의 가입 승인으로 계정이 활성화됐음을 사용자에게 알린다. */
+  async sendApprovalCompletedEmail(params: ApprovalCompletedEmailParams): Promise<void> {
+    const subject = `[${params.serviceName}] 가입 승인 완료 안내`;
+    const html = this.renderApprovalCompletedHtml(params);
+
+    if (!this.isConfigured) {
+      this.logger.warn(`SMTP 미설정 — 승인 완료 안내 메일을 발송하지 않습니다. to=${params.to}`);
+      return;
+    }
+
+    const recipient = this.resolveRecipient(params.to, params.devRedirectTo);
+    try {
+      await this.getTransporter().sendMail({
+        from: params.from || DEFAULT_MAIL_FROM,
+        to: recipient,
+        subject,
+        html,
+      });
+    } catch (error) {
+      this.logger.error(
+        `승인 완료 안내 메일 발송 실패 to=${this.formatRecipient(recipient)}: ${(error as Error).message}`,
+      );
+      throw error;
+    }
+  }
+
   private renderVerificationHtml(params: VerificationEmailParams): string {
     const color = params.brandColor || '#4f46e5';
     const hours = Math.round(params.ttlSeconds / 3600);
@@ -282,6 +315,19 @@ export class MailService {
     <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:480px;background:#fff;border-radius:12px;border:1px solid #e5e7eb;overflow:hidden;">
       <tr><td style="padding:32px 32px 16px;"><h1 style="margin:0 0 8px;font-size:20px;font-weight:700;color:#111827;">${safeName}</h1><h2 style="margin:0;font-size:16px;font-weight:600;color:#374151;">계정 비활성화 안내</h2></td></tr>
       <tr><td style="padding:0 32px 24px;"><p style="margin:0;font-size:14px;line-height:1.6;color:#4b5563;">요청에 따라 계정이 비활성화되었습니다. 일정 유예기간이 지나면 계정과 관련 데이터가 삭제됩니다. 계정을 다시 사용하려면 서비스 제공자에게 문의해 주세요.</p></td></tr>
+    </table>
+  </td></tr></table>
+</body></html>`;
+  }
+
+  private renderApprovalCompletedHtml(params: ApprovalCompletedEmailParams): string {
+    const safeName = this.escapeHtml(params.serviceName);
+    return `<!DOCTYPE html>
+<html lang="ko"><body style="margin:0;padding:0;background-color:#f3f4f6;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Arial,sans-serif;">
+  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background-color:#f3f4f6;padding:32px 0;"><tr><td align="center">
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:480px;background:#fff;border-radius:12px;border:1px solid #e5e7eb;overflow:hidden;">
+      <tr><td style="padding:32px 32px 16px;"><h1 style="margin:0 0 8px;font-size:20px;font-weight:700;color:#111827;">${safeName}</h1><h2 style="margin:0;font-size:16px;font-weight:600;color:#374151;">가입 승인 완료 안내</h2></td></tr>
+      <tr><td style="padding:0 32px 24px;"><p style="margin:0;font-size:14px;line-height:1.6;color:#4b5563;">가입 신청이 승인되어 계정이 활성화되었습니다. 이제 가입하신 이메일과 비밀번호로 서비스에 로그인하실 수 있습니다.</p></td></tr>
     </table>
   </td></tr></table>
 </body></html>`;
