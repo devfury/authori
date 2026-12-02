@@ -30,10 +30,12 @@
 |---|---|
 | `bun run lint` | 실패(종료 코드 1) — **기존 baseline**. `develop` 과 동일한 122건(오류 67, 경고 55)이며 신규 유입 0건. 문제 파일 목록도 `develop` 과 같다. |
 | `bun run typecheck` | 통과 |
-| `bun run test` | 통과 — api 299건, web 테스트 파일 11개 |
+| `bun run test` | 통과 — api 299건, web 테스트 파일 13개 |
 | `bun run build` | 통과 — api·web |
 
 lint 는 처음에 신규 테스트의 `no-unsafe-member-access` 2건으로 124건이었고, 목 타입을 명시해 baseline 과 같은 122건으로 되돌렸다.
+
+`origin/develop`(`feat/user-detail-back-to-list` 병합분)을 작업 브랜치에 병합한 뒤 네 명령을 다시 실행했고, 위 표는 그 결과다. 충돌은 없었다.
 
 실제 SMTP 서버를 통한 수신 확인은 하지 않았다. 발송 내용과 호출 조건은 단위 테스트(nodemailer 목)로만 검증했다.
 
