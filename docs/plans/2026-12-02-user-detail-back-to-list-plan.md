@@ -20,8 +20,8 @@
 
 ## 작업 단계
 
-- [ ] `cameFromList()` 테스트 작성 후 구현
-- [ ] `UserDetailView` 버튼 동작 테스트 작성 후 버튼·핸들러 구현
+- [x] `cameFromList()` 테스트 작성 후 구현
+- [x] `UserDetailView` 버튼 동작 테스트 작성 후 버튼·핸들러 구현
 - [ ] 4단계 검증(lint → typecheck → test → build)
 - [ ] 개발완료보고서 작성
 
