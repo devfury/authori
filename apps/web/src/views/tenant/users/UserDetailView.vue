@@ -1,11 +1,12 @@
 <script setup lang="ts">
 import { ref, onMounted, computed } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { ShieldCheck, Plus } from 'lucide-vue-next'
+import { ArrowLeft, ShieldCheck, Plus } from 'lucide-vue-next'
 import { usersApi, type User } from '@/api/users'
 import { rbacApi, type Role } from '@/api/rbac'
 import { schemasApi, type ProfileSchemaVersion } from '@/api/schemas'
 import { UserStatus } from '@/api/enums'
+import { cameFromList } from '@/utils/back-to-list'
 import PageHeader from '@/components/shared/PageHeader.vue'
 import StatusBadge from '@/components/shared/StatusBadge.vue'
 import ConfirmDialog from '@/components/shared/ConfirmDialog.vue'
@@ -113,11 +114,33 @@ async function deleteUser() {
   router.push({ name: 'user-list', params: { tenantId } })
 }
 
+/**
+ * 목록에서 들어왔으면 히스토리를 되돌려 검색·필터·페이지 상태를 유지하고,
+ * 직접 진입 등 직전 화면이 목록이 아니면 기본 목록으로 이동한다.
+ */
+function goToList() {
+  const listRoute = { name: 'user-list', params: { tenantId } }
+  if (cameFromList(window.history.state?.back, router.resolve(listRoute).path)) {
+    router.back()
+  } else {
+    router.push(listRoute)
+  }
+}
+
 onMounted(load)
 </script>
 
 <template>
   <div>
+    <button
+      type="button"
+      data-testid="back-to-list"
+      class="mb-3 inline-flex items-center gap-1 text-sm text-gray-500 hover:text-gray-900 transition-colors"
+      @click="goToList"
+    >
+      <ArrowLeft class="w-4 h-4" />
+      사용자 목록
+    </button>
     <div v-if="loading && !user" class="text-sm text-gray-400">불러오는 중...</div>
     <template v-else-if="user">
       <PageHeader :title="user.email">
