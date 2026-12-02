@@ -546,6 +546,133 @@ describe('UsersService', () => {
     });
   });
 
+  describe('activate — 승인 완료 안내 메일', () => {
+    let userRepoMock: { findOne: jest.Mock; save: jest.Mock };
+    let auditSvc: { record: jest.Mock };
+    let tenantRepoMock: { findOne: jest.Mock };
+    let mailServiceMock: { sendApprovalCompletedEmail: jest.Mock };
+
+    const makeUser = (overrides: object = {}) => ({
+      id: userId,
+      tenantId,
+      email: 'lee@example.com',
+      status: UserStatus.INACTIVE,
+      failedLoginAttempts: 0,
+      lockedUntil: null,
+      deactivatedAt: null,
+      pendingApprovalSince: new Date('2026-11-30T00:00:00Z'),
+      approvalHeldAt: null,
+      profile: { profileJsonb: {} },
+      ...overrides,
+    });
+
+    beforeEach(() => {
+      userRepoMock = {
+        findOne: jest.fn().mockResolvedValue(makeUser()),
+        save: jest.fn().mockImplementation((u: unknown) => Promise.resolve(u)),
+      };
+      auditSvc = { record: jest.fn().mockResolvedValue(undefined) };
+      tenantRepoMock = {
+        findOne: jest.fn().mockResolvedValue({
+          id: tenantId,
+          name: 'Acme',
+          settings: { mailFrom: 'Acme <no-reply@acme.test>', mailDevRedirectTo: 'dev@acme.test' },
+        }),
+      };
+      mailServiceMock = { sendApprovalCompletedEmail: jest.fn().mockResolvedValue(undefined) };
+      service = new UsersService(
+        userRepoMock as never,
+        {} as never,
+        {} as never,
+        {} as never,
+        auditSvc as never,
+        tenantRepoMock as never,
+        {} as never,
+        {} as never,
+        mailServiceMock as never,
+      );
+    });
+
+    it('승인 대기 사용자를 활성화하면 가입 이메일로 1통 발송한다', async () => {
+      await service.activate(tenantId, userId);
+
+      expect(mailServiceMock.sendApprovalCompletedEmail).toHaveBeenCalledTimes(1);
+      expect(mailServiceMock.sendApprovalCompletedEmail).toHaveBeenCalledWith({
+        to: 'lee@example.com',
+        serviceName: 'Acme',
+        from: 'Acme <no-reply@acme.test>',
+        devRedirectTo: 'dev@acme.test',
+      });
+    });
+
+    it('가입 보류 사용자를 활성화해도 발송한다', async () => {
+      userRepoMock.findOne.mockResolvedValue(
+        makeUser({ approvalHeldAt: new Date('2026-12-01T00:00:00Z') }),
+      );
+      await service.activate(tenantId, userId);
+      expect(mailServiceMock.sendApprovalCompletedEmail).toHaveBeenCalledTimes(1);
+    });
+
+    it('테넌트에 mailFrom·mailDevRedirectTo가 없으면 null로 넘긴다', async () => {
+      tenantRepoMock.findOne.mockResolvedValue({ id: tenantId, name: 'Acme', settings: null });
+      await service.activate(tenantId, userId);
+      expect(mailServiceMock.sendApprovalCompletedEmail).toHaveBeenCalledWith({
+        to: 'lee@example.com',
+        serviceName: 'Acme',
+        from: null,
+        devRedirectTo: null,
+      });
+    });
+
+    it('탈퇴 계정 복구에는 발송하지 않는다', async () => {
+      userRepoMock.findOne.mockResolvedValue(
+        makeUser({ deactivatedAt: new Date('2026-12-01T00:00:00Z') }),
+      );
+      await service.activate(tenantId, userId);
+      expect(mailServiceMock.sendApprovalCompletedEmail).not.toHaveBeenCalled();
+    });
+
+    it('이메일 인증 대기 사용자의 수동 활성화에는 발송하지 않는다', async () => {
+      userRepoMock.findOne.mockResolvedValue(makeUser({ pendingApprovalSince: null }));
+      await service.activate(tenantId, userId);
+      expect(mailServiceMock.sendApprovalCompletedEmail).not.toHaveBeenCalled();
+    });
+
+    it('이미 ACTIVE인 사용자에는 발송하지 않는다', async () => {
+      userRepoMock.findOne.mockResolvedValue(
+        makeUser({ status: UserStatus.ACTIVE, pendingApprovalSince: null }),
+      );
+      await service.activate(tenantId, userId);
+      expect(mailServiceMock.sendApprovalCompletedEmail).not.toHaveBeenCalled();
+    });
+
+    it('저장과 감사 로그 기록이 끝난 뒤에 발송한다', async () => {
+      await service.activate(tenantId, userId);
+
+      const saveOrder = userRepoMock.save.mock.invocationCallOrder[0];
+      const auditOrder = auditSvc.record.mock.invocationCallOrder[0];
+      const mailOrder = mailServiceMock.sendApprovalCompletedEmail.mock.invocationCallOrder[0];
+      expect(saveOrder).toBeLessThan(auditOrder);
+      expect(auditOrder).toBeLessThan(mailOrder);
+    });
+
+    it('메일 발송이 실패해도 활성화는 성공한다', async () => {
+      mailServiceMock.sendApprovalCompletedEmail.mockRejectedValue(new Error('smtp down'));
+
+      await expect(service.activate(tenantId, userId)).resolves.toBeUndefined();
+      expect(userRepoMock.save).toHaveBeenCalledWith(
+        expect.objectContaining({ status: UserStatus.ACTIVE }),
+      );
+    });
+
+    it('테넌트 조회가 실패해도 활성화는 성공한다', async () => {
+      tenantRepoMock.findOne.mockRejectedValue(new Error('db timeout'));
+
+      await expect(service.activate(tenantId, userId)).resolves.toBeUndefined();
+      expect(mailServiceMock.sendApprovalCompletedEmail).not.toHaveBeenCalled();
+    });
+  });
+
   describe('hold', () => {
     let userRepoMock: { findOne: jest.Mock; save: jest.Mock };
     let auditSvc: { record: jest.Mock };
@@ -642,6 +769,7 @@ describe('UsersService', () => {
   describe('bulkActivate / bulkHold', () => {
     let userRepoMock: { findOne: jest.Mock; save: jest.Mock };
     let auditSvc: { record: jest.Mock };
+    let mailServiceMock: { sendApprovalCompletedEmail: jest.Mock };
 
     const usersById: Record<string, object> = {};
 
@@ -676,16 +804,19 @@ describe('UsersService', () => {
         save: jest.fn().mockImplementation((u: unknown) => Promise.resolve(u)),
       };
       auditSvc = { record: jest.fn().mockResolvedValue(undefined) };
+      mailServiceMock = { sendApprovalCompletedEmail: jest.fn().mockResolvedValue(undefined) };
       service = new UsersService(
         userRepoMock as never,
         {} as never,
         {} as never,
         {} as never,
         auditSvc as never,
+        {
+          findOne: jest.fn().mockResolvedValue({ id: tenantId, name: 'Acme', settings: null }),
+        } as never,
         {} as never,
         {} as never,
-        {} as never,
-        {} as never,
+        mailServiceMock as never,
       );
     });
 
@@ -703,6 +834,30 @@ describe('UsersService', () => {
       expect(auditSvc.record).toHaveBeenCalledWith(
         expect.objectContaining({ action: AuditAction.USER_ACTIVATED, targetId: 'u-pending' }),
       );
+    });
+
+    it('bulkActivate는 승인에 성공한 건마다 승인 완료 메일을 1통 보낸다', async () => {
+      usersById['u-pending-2'] = makeUser('u-pending-2');
+
+      const result = await service.bulkActivate(tenantId, ['u-pending', 'u-pending-2', 'u-active']);
+
+      expect(result.succeeded).toEqual(['u-pending', 'u-pending-2']);
+      expect(mailServiceMock.sendApprovalCompletedEmail).toHaveBeenCalledTimes(2);
+      expect(mailServiceMock.sendApprovalCompletedEmail).toHaveBeenCalledWith(
+        expect.objectContaining({ to: 'u-pending@example.com' }),
+      );
+      expect(mailServiceMock.sendApprovalCompletedEmail).toHaveBeenCalledWith(
+        expect.objectContaining({ to: 'u-pending-2@example.com' }),
+      );
+    });
+
+    it('bulkActivate에서 메일 실패는 해당 건을 실패 목록으로 보내지 않는다', async () => {
+      mailServiceMock.sendApprovalCompletedEmail.mockRejectedValue(new Error('smtp down'));
+
+      const result = await service.bulkActivate(tenantId, ['u-pending']);
+
+      expect(result.succeeded).toEqual(['u-pending']);
+      expect(result.failed).toEqual([]);
     });
 
     it('bulkActivate deduplicates userIds', async () => {

@@ -24,7 +24,7 @@
 ## 작업 단계
 
 - [x] 1. `MailService.sendApprovalCompletedEmail()` + 템플릿 + 테스트 (FR-5, FR-6, FR-7, NFR-2)
-- [ ] 2. `UsersService.activate()` 발송 판정·발송·실패 격리 + 테스트 (FR-1~FR-4, FR-8, NFR-3)
+- [x] 2. `UsersService.activate()` 발송 판정·발송·실패 격리 + 테스트 (FR-1~FR-4, FR-8, NFR-3)
 - [ ] 3. `CLAUDE.md` 갱신
 - [ ] 4. 4단계 검증 명령 전체 실행 및 통과
 
