@@ -26,7 +26,7 @@
 - [x] 1. `MailService.sendApprovalCompletedEmail()` + 템플릿 + 테스트 (FR-5, FR-6, FR-7, NFR-2)
 - [x] 2. `UsersService.activate()` 발송 판정·발송·실패 격리 + 테스트 (FR-1~FR-4, FR-8, NFR-3)
 - [x] 3. `CLAUDE.md` 갱신
-- [ ] 4. 4단계 검증 명령 전체 실행 및 통과
+- [x] 4. 4단계 검증 명령 전체 실행 및 통과
 
 1 을 먼저 하는 이유: 2 가 새 메서드에 의존한다. 각 단계는 테스트를 먼저 작성해 실패를 확인한 뒤 구현한다.
 

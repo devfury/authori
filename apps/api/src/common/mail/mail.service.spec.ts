@@ -112,7 +112,7 @@ describe('MailService', () => {
 });
 
 describe('MailService.sendApprovalCompletedEmail', () => {
-  const sendMail = jest.fn();
+  const sendMail = jest.fn<Promise<void>, [{ subject: string; html: string }]>();
 
   beforeEach(() => {
     sendMail.mockReset();
@@ -127,7 +127,7 @@ describe('MailService.sendApprovalCompletedEmail', () => {
     });
 
     expect(sendMail).toHaveBeenCalledTimes(1);
-    const mail = sendMail.mock.calls[0][0] as { subject: string; html: string };
+    const mail = sendMail.mock.calls[0][0];
     expect(mail).toEqual(
       expect.objectContaining({
         from: 'Acme <no-reply@acme.test>',
@@ -156,7 +156,7 @@ describe('MailService.sendApprovalCompletedEmail', () => {
       serviceName: '<script>alert(1)</script>',
     });
 
-    const mail = sendMail.mock.calls[0][0] as { html: string };
+    const mail = sendMail.mock.calls[0][0];
     expect(mail.html).not.toContain('<script>');
     expect(mail.html).toContain('&lt;script&gt;');
   });
