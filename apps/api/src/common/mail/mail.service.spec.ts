@@ -111,6 +111,74 @@ describe('MailService', () => {
   });
 });
 
+describe('MailService.sendApprovalCompletedEmail', () => {
+  const sendMail = jest.fn<Promise<void>, [{ subject: string; html: string }]>();
+
+  beforeEach(() => {
+    sendMail.mockReset();
+    (nodemailer.createTransport as jest.Mock).mockReturnValue({ sendMail });
+  });
+
+  it('승인 완료 제목·본문으로 가입 이메일에 발송한다', async () => {
+    await makeService('smtp.example.com').sendApprovalCompletedEmail({
+      to: 'user@example.com',
+      serviceName: 'Acme',
+      from: 'Acme <no-reply@acme.test>',
+    });
+
+    expect(sendMail).toHaveBeenCalledTimes(1);
+    const mail = sendMail.mock.calls[0][0];
+    expect(mail).toEqual(
+      expect.objectContaining({
+        from: 'Acme <no-reply@acme.test>',
+        to: 'user@example.com',
+        subject: '[Acme] 가입 승인 완료 안내',
+      }),
+    );
+    expect(mail.html).toContain('가입 신청이 승인되어 계정이 활성화되었습니다');
+  });
+
+  it('from이 없으면 기본 발신자를, development의 devRedirectTo가 있으면 강제 수신자를 쓴다', async () => {
+    await makeService('smtp.example.com').sendApprovalCompletedEmail({
+      to: 'user@example.com',
+      serviceName: 'Acme',
+      devRedirectTo: 'dev@example.com',
+    });
+
+    expect(sendMail).toHaveBeenCalledWith(
+      expect.objectContaining({ from: 'Authori <no-reply@authori.local>', to: 'dev@example.com' }),
+    );
+  });
+
+  it('serviceName의 HTML을 이스케이프한다', async () => {
+    await makeService('smtp.example.com').sendApprovalCompletedEmail({
+      to: 'user@example.com',
+      serviceName: '<script>alert(1)</script>',
+    });
+
+    const mail = sendMail.mock.calls[0][0];
+    expect(mail.html).not.toContain('<script>');
+    expect(mail.html).toContain('&lt;script&gt;');
+  });
+
+  it('SMTP 미설정이면 발송하지 않고 throw 없이 반환한다', async () => {
+    await expect(
+      makeService('').sendApprovalCompletedEmail({ to: 'u@e.com', serviceName: 'svc' }),
+    ).resolves.toBeUndefined();
+    expect(sendMail).not.toHaveBeenCalled();
+  });
+
+  it('발송 실패는 호출자에게 전파한다', async () => {
+    sendMail.mockRejectedValue(new Error('smtp down'));
+    await expect(
+      makeService('smtp.example.com').sendApprovalCompletedEmail({
+        to: 'u@e.com',
+        serviceName: 'svc',
+      }),
+    ).rejects.toThrow('smtp down');
+  });
+});
+
 describe('MailService.isConfigured', () => {
   it('SMTP host 미설정이면 false', () => {
     expect(makeService('').isConfigured).toBe(false);

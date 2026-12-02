@@ -262,6 +262,12 @@ export class UsersService {
 
   async activate(tenantId: string, id: string, ctx?: AuditContext): Promise<void> {
     const user = await this.findOne(tenantId, id);
+    // 가입 승인 여부는 표식을 지우기 전에 판정한다. 승인 대기와 가입 보류(approvalHeldAt)가
+    // 모두 해당하고, 탈퇴 계정 복구·이메일 인증 대기 사용자의 수동 활성화는 제외한다.
+    const wasPendingApproval =
+      user.status === UserStatus.INACTIVE &&
+      user.pendingApprovalSince !== null &&
+      user.deactivatedAt === null;
     user.status = UserStatus.ACTIVE;
     user.deactivatedAt = null;
     // 관리자 승인 대기 표식을 지운다. 남겨 두면 승인 이후에도 대기 알림이 계속 발송된다.
@@ -276,6 +282,31 @@ export class UsersService {
       targetId: id,
       ...ctx,
     });
+
+    if (wasPendingApproval) await this.sendApprovalCompletedMail(tenantId, user);
+  }
+
+  /**
+   * 가입 승인 완료 안내 메일(best-effort). 테넌트 조회까지 try 안에 둔다 — 활성화는 이미
+   * 저장·감사 기록까지 끝났으므로 여기서의 실패가 승인 응답을 실패로 바꾸면 안 된다.
+   */
+  private async sendApprovalCompletedMail(tenantId: string, user: User): Promise<void> {
+    try {
+      const tenant = await this.tenantRepo.findOne({
+        where: { id: tenantId },
+        relations: ['settings'],
+      });
+      await this.mailService.sendApprovalCompletedEmail({
+        to: user.email,
+        serviceName: tenant?.name ?? '계정',
+        from: tenant?.settings?.mailFrom ?? null,
+        devRedirectTo: tenant?.settings?.mailDevRedirectTo ?? null,
+      });
+    } catch (error) {
+      this.logger.error(
+        `승인 완료 안내 메일 처리 실패 userId=${user.id}: ${(error as Error).message}`,
+      );
+    }
   }
 
   /**
