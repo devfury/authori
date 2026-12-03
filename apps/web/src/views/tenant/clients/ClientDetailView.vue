@@ -1,14 +1,17 @@
 <script setup lang="ts">
 import { ref, onMounted } from 'vue'
-import { useRoute } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
+import { ArrowLeft } from 'lucide-vue-next'
 import { clientsApi, type OAuthClient, type LoginBranding } from '@/api/clients'
 import { scopesApi, type TenantScope } from '@/api/scopes'
 import PageHeader from '@/components/shared/PageHeader.vue'
 import StatusBadge from '@/components/shared/StatusBadge.vue'
 import CopyableField from '@/components/shared/CopyableField.vue'
 import ConfirmDialog from '@/components/shared/ConfirmDialog.vue'
+import { cameFromList } from '@/utils/back-to-list'
 
 const route = useRoute()
+const router = useRouter()
 const tenantId = route.params.tenantId as string
 const clientId = route.params.clientId as string
 
@@ -113,11 +116,33 @@ async function rotateSecret() {
   }
 }
 
+/**
+ * 목록에서 들어왔으면 히스토리를 되돌려 검색·필터·페이지 상태를 유지하고,
+ * 직접 진입 등 직전 화면이 목록이 아니면 기본 목록으로 이동한다.
+ */
+function goToList() {
+  const listRoute = { name: 'client-list', params: { tenantId } }
+  if (cameFromList(window.history.state?.back, router.resolve(listRoute).path)) {
+    router.back()
+  } else {
+    router.push(listRoute)
+  }
+}
+
 onMounted(load)
 </script>
 
 <template>
   <div>
+    <button
+      type="button"
+      data-testid="back-to-list"
+      class="mb-3 inline-flex items-center gap-1 text-sm text-gray-500 hover:text-gray-900 transition-colors"
+      @click="goToList"
+    >
+      <ArrowLeft class="w-4 h-4" />
+      클라이언트 목록
+    </button>
     <div v-if="loading" class="text-sm text-gray-400">불러오는 중...</div>
     <template v-else-if="client">
       <PageHeader :title="client.name">
