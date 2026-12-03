@@ -18,7 +18,7 @@
 
 ## 작업 단계
 
-- [ ] `ClientDetailView` 버튼 동작 테스트 작성 후 버튼·핸들러 구현
+- [x] `ClientDetailView` 버튼 동작 테스트 작성 후 버튼·핸들러 구현
 - [ ] 4단계 검증(lint → typecheck → test → build)
 - [ ] 개발완료보고서 작성
 
